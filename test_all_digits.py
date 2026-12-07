@@ -2,30 +2,29 @@ import re
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 import torch
 from torchvision import transforms
 
 from lab2_train import SimpleNet
 
 
-MEAN = 0.1307
-STD = 0.3081
-
-
 transform = transforms.Compose([
-    transforms.Grayscale(num_output_channels=1),
     transforms.Resize((28, 28)),
     transforms.ToTensor(),
-    transforms.Normalize((MEAN,), (STD,)),
+    transforms.Normalize((0.1307,), (0.3081,)),
 ])
 
 
 def prepare_mnist_image(image_path: Path) -> torch.Tensor:
-    """Конвертує PNG у тензор формату MNIST: 1 x 28 x 28."""
-    image = Image.open(image_path)
-    image_tensor = transform(image)
-    return image_tensor.unsqueeze(0)
+    """Конвертує PNG у чорно-білий тензор формату MNIST."""
+    img = Image.open(image_path)
+    img = img.convert('L')
+    img = ImageOps.invert(img)
+    img_tensor = transform(img).unsqueeze(0)
+    if img_tensor.shape != (1, 1, 28, 28):
+        raise RuntimeError(f"Неправильна розмірність тензора: {tuple(img_tensor.shape)}")
+    return img_tensor
 
 
 def expected_label(image_path: Path):
@@ -104,7 +103,7 @@ def main():
     with torch.no_grad():
         for image_path in image_paths:
             expected = expected_label(image_path)
-            image_tensor = prepare_mnist_image(image_path).unsqueeze(0).to(device)
+            image_tensor = prepare_mnist_image(image_path).to(device)
             probabilities = torch.softmax(model(image_tensor), dim=1)[0]
             predicted = int(probabilities.argmax().item())
             confidence = float(probabilities[predicted].item()) * 100
